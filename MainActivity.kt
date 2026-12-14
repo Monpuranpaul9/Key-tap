@@ -2,128 +2,282 @@ package com.example.keytap
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
+    private lateinit var badgeService: TextView
+    private lateinit var badgeShizuku: TextView
+    private lateinit var badgeOverlay: TextView
+    private lateinit var btnShizuku: TextView
+    private lateinit var btnOverlay: TextView
+    private lateinit var btnAccess: TextView
 
-    private fun seek(l: LinearLayout, label: String, key: String, lo: Int, hi: Int, def: Int) {
-        val prefs = getSharedPreferences("keytap", MODE_PRIVATE)
-        val tv = TextView(this).apply { textSize = 15f; setPadding(0, 24, 0, 0) }
-        fun show(v: Int) { tv.text = "$label: $v" }
-        val cur = prefs.getInt(key, def)
-        show(cur)
-        val sb = SeekBar(this).apply {
-            this.max = hi - lo; progress = cur - lo
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    show(p + lo); prefs.edit().putInt(key, p + lo).apply()
-                }
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
+    // Color Palette (Cyber Dark Theme)
+    private val bgMain = Color.parseColor("#0B0E14")
+    private val bgCard = Color.parseColor("#151A23")
+    private val strokeCard = Color.parseColor("#252D3D")
+    private val accentGreen = Color.parseColor("#00E676")
+    private val accentBlue = Color.parseColor("#2979FF")
+    private val accentOrange = Color.parseColor("#FF9100")
+    private val accentRed = Color.parseColor("#FF5252")
+    private val textPrimary = Color.parseColor("#F4F5F7")
+    private val textSecondary = Color.parseColor("#9BA1A6")
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun roundBox(fillColor: Int, strokeColor: Int = Color.TRANSPARENT, radiusDp: Int = 14): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeColor != Color.TRANSPARENT) {
+                setStroke(dp(1), strokeColor)
+            }
         }
-        l.addView(tv); l.addView(sb)
     }
 
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+    private fun makeCard(parent: LinearLayout): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundBox(bgCard, strokeCard, 16)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+            parent.addView(this)
+        }
+    }
+
+    private fun sectionTitle(parent: LinearLayout, title: String) {
+        parent.addView(TextView(this).apply {
+            text = title
+            setTextColor(accentBlue)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setPadding(dp(4), dp(6), 0, dp(8))
+        })
+    }
+
+    private fun actionButton(parent: LinearLayout, title: String, subtitle: String, btnColor: Int, onClick: () -> Unit): TextView {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundBox(btnColor, Color.TRANSPARENT, 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            setOnClickListener { onClick() }
+        }
+        val tvTitle = TextView(this).apply {
+            text = title
+            setTextColor(textPrimary)
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val tvSub = TextView(this).apply {
+            text = subtitle
+            setTextColor(Color.parseColor("#E0E0E0"))
+            textSize = 12f
+            setPadding(0, dp(2), 0, 0)
+        }
+        box.addView(tvTitle)
+        box.addView(tvSub)
+        parent.addView(box)
+        return tvTitle
+    }
+
+    private fun modernSwitch(parent: LinearLayout, label: String, key: String, defaultVal: Boolean = false) {
         val prefs = getSharedPreferences("keytap", MODE_PRIVATE)
-        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 120, 48, 48) }
-        l.addView(TextView(this).apply { text = "KeyTap 2.0"; textSize = 28f })
-        status = TextView(this).apply { textSize = 18f; setPadding(0, 24, 0, 24) }
-        l.addView(status)
-        l.addView(Button(this).apply {
-            text = "Shizuku: permission माँगें और जोड़ें"
-            setOnClickListener {
-                if (!ShizukuBridge.available()) toastMsg("Shizuku ऐप चालू नहीं है")
-                else if (!ShizukuBridge.granted()) { ShizukuBridge.requestPermission(); toastMsg("Allow दबाकर इसी बटन को दोबारा दबाएँ") }
-                else { ShizukuBridge.bind(applicationContext) { refreshStatus() }; toastMsg("जोड़ रहा हूँ...") }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val tv = TextView(this).apply {
+            text = label
+            setTextColor(textPrimary)
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val sw = Switch(this).apply {
+            isChecked = prefs.getBoolean(key, defaultVal)
+            setOnCheckedChangeListener { _, isChecked ->
+                prefs.edit().putBoolean(key, isChecked).apply()
+                toastMsg("$label: ${if (isChecked) "ON" else "OFF"}")
             }
+        }
+        row.addView(tv)
+        row.addView(sw)
+        parent.addView(row)
+    }
+
+    private fun modernSlider(parent: LinearLayout, label: String, key: String, lo: Int, hi: Int, defVal: Int) {
+        val prefs = getSharedPreferences("keytap", MODE_PRIVATE)
+        val cur = prefs.getInt(key, defVal)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val tvLabel = TextView(this).apply {
+            text = label
+            setTextColor(textPrimary)
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvVal = TextView(this).apply {
+            text = "$cur"
+            setTextColor(accentGreen)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        header.addView(tvLabel)
+        header.addView(tvVal)
+        parent.addView(header)
+
+        val sb = SeekBar(this).apply {
+            max = hi - lo
+            progress = cur - lo
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = p + lo
+                    tvVal.text = "$v"
+                    prefs.edit().putInt(key, v).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        parent.addView(sb)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bgMain
+        window.navigationBarColor = bgMain
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bgMain)
+            setPadding(dp(16), dp(24), dp(16), dp(24))
+        }
+
+        // Header Section
+        val headerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(20))
+        }
+        headerBox.addView(TextView(this).apply {
+            text = "KEYTAP PRO"
+            setTextColor(textPrimary)
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.1f
         })
-        l.addView(Button(this).apply {
-            text = "'Display over other apps' अनुमति (AIM के लिए)"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        headerBox.addView(TextView(this).apply {
+            text = "Advanced Gaming Keymapper & Overlay"
+            setTextColor(textSecondary)
+            textSize = 13f
+            setPadding(0, dp(4), 0, 0)
+        })
+        root.addView(headerBox)
+
+        // Status Card
+        sectionTitle(root, "SYSTEM STATUS")
+        val statusCard = makeCard(root)
+        badgeService = TextView(this).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)) }
+        badgeShizuku = TextView(this).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)) }
+        badgeOverlay = TextView(this).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)) }
+        statusCard.addView(badgeService)
+        statusCard.addView(badgeShizuku)
+        statusCard.addView(badgeOverlay)
+
+        // Permissions Card
+        sectionTitle(root, "PERMISSIONS & SETUP")
+        val permCard = makeCard(root)
+        btnShizuku = actionButton(permCard, "1. Connect Shizuku", "Tap to request Shizuku permission", accentBlue) {
+            try {
+                if (ShizukuBridge.available()) {
+                    ShizukuBridge.requestPermission()
+                } else {
+                    toastMsg("Shizuku app chalu nahi hai!")
+                }
+            } catch (e: Exception) {
+                toastMsg("Shizuku error: ${e.message}")
             }
+            refreshStatus()
+        }
+
+        btnOverlay = actionButton(permCard, "2. Overlay Permission", "Display floating pins over games", accentOrange) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+
+        btnAccess = actionButton(permCard, "3. Accessibility Service", "Enable KeyTap Service in Settings", accentGreen) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        // Gaming Controls Card
+        sectionTitle(root, "GAMING & OVERLAY CONTROLS")
+        val ctrlCard = makeCard(root)
+        modernSwitch(ctrlCard, "Floating Dock", "dock_enabled", true)
+        modernSwitch(ctrlCard, "Show Pins in Play Mode", "show_pins_play", false)
+        modernSwitch(ctrlCard, "Haptic Feedback", "haptic_enabled", true)
+        modernSwitch(ctrlCard, "Turbo Mode (Fast Touch)", "turbo", false)
+
+        // Calibration Sliders Card
+        sectionTitle(root, "CALIBRATION")
+        val calibCard = makeCard(root)
+        modernSlider(calibCard, "Pointer Speed", "pointer_speed", 1, 20, 10)
+        modernSlider(calibCard, "Pin Button Size", "pin_size", 24, 72, 42)
+        modernSlider(calibCard, "Floating Dock Opacity", "dock_alpha", 30, 100, 90)
+
+        // Quick Guide Card
+        sectionTitle(root, "QUICK GUIDE")
+        val guideCard = makeCard(root)
+        guideCard.addView(TextView(this).apply {
+            text = "• EDIT Mode: Pins ko drag karke screen par set karein.\n" +
+                   "• PLAY Mode: Keyboard/Mouse se game khelein.\n" +
+                   "• ALT + LEFT: Cursor lock/unlock karne ke liye.\n" +
+                   "• F12: Play aur Edit mode switch karne ke liye."
+            setTextColor(textSecondary)
+            textSize = 13f
+            setLineSpacing(dp(4).toFloat(), 1f)
         })
-        l.addView(Button(this).apply {
-            text = "1) App info खोलें (⋮ → Allow restricted settings)"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-            }
-        })
-        l.addView(Button(this).apply {
-            text = "2) Accessibility खोलें → KeyTap चालू करें"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        })
-        l.addView(CheckBox(this).apply {
-            text = "Turbo: कुंजी दबाए रखने पर बार-बार टैप"
-            isChecked = prefs.getBoolean("turbo", false)
-            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("turbo", v).apply() }
-        })
-        l.addView(CheckBox(this).apply {
-            text = "PLAY में भी पिन दिखाएँ"
-            isChecked = prefs.getBoolean("show_play", true)
-            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("show_play", v).apply() }
-        })
-        l.addView(CheckBox(this).apply {
-            text = "कुंजी दबने पर हल्का कंपन"
-            isChecked = prefs.getBoolean("vibrate", false)
-            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("vibrate", v).apply() }
-        })
-        seek(l, "Turbo गति (ms, कम = तेज़)", "turbo_ms", 20, 300, 80)
-        seek(l, "पिन का साइज़", "pin_r", 30, 100, 55)
-        seek(l, "लोगो का साइज़", "logo_size", 70, 220, 120)
-        seek(l, "PLAY में लोगो की पारदर्शिता (%)", "logo_alpha", 15, 100, 60)
-        l.addView(TextView(this).apply {
-            textSize = 15f; setPadding(0, 32, 0, 0)
-            text = "कैसे चलाएँ:\n\n" +
-                "• सर्विस चालू करने पर स्क्रीन पर KeyTap का गोल लोगो आता है। उसे खींचकर कहीं भी रख सकते हैं।\n\n" +
-                "• लोगो पर टैप: सब कुंजियाँ बंद होकर EDIT खुलता है (नारंगी घेरा) और नीचे ⌖ व >_ आ जाते हैं।\n" +
-                "• दोबारा टैप: सब बंद होकर नॉर्मल फ़ोन मोड, और आपकी सारी कुंजियाँ काम करती हैं (हरा घेरा, लोगो हल्का)।\n" +
-                "• लोगो को लंबा दबाएँ: OFF (भूरा), दोबारा लंबा दबाएँ: PLAY।\n\n" +
-                "⌖ : कोऑर्डिनेट पिकर। लाल निशान खींचें, नीचे X, Y दिखेगा। उस पर टैप करें तो कंसोल में 'tap X Y' लिखा आएगा।\n" +
-                ">_ : कमांड कंसोल। 'help' लिखकर सारी कमांड देखें।\n\n" +
-                "EDIT में: खाली जगह टैप → कीबोर्ड/वॉल्यूम की कुंजी दबाएँ → पिन बन गया। पिन टैप = कुंजी बदलें, लंबा दबाएँ = हटाएँ।\n\n" +
-                "कंसोल के उदाहरण:\n" +
-                "tap 540 1200\n" +
-                "swipe up\n" +
-                "multi 300 1500 800 1500   (दो उँगलियाँ एक साथ)\n" +
-                "repeat 5 tap 540 1200\n" +
-                "bind E tap @   (@ = पिकर की जगह)\n" +
-                "bind VOLUME_UP tap @\n" +
-                "bind F press @   (F दबाए रखो = छुअन टिकी रहे)\n" +
-                "bind Q tap 100 200; wait 300; tap 400 500\n" +
-                "bind ESCAPE back\n" +
-                "auto 540 1200 100   (अपने-आप क्लिक)\n" +
-                "keys on   (हर दबी कुंजी का नाम स्क्रीन पर दिखता है, जाँच के लिए)\n" +
-                "lock   (प्रोफ़ाइल को इसी ऐप पर रोक दो)\n\n" +
-                "SHIZUKU मोड (असली मल्टी-टच, माउस कैमरा):\n" +
-                "• Shizuku ऐप चालू करके ऊपर वाला Shizuku बटन दबाएँ। जुड़ने पर सारी क्रियाएँ एक साथ चलती हैं।\n" +
-                "• 'joystick @ 180' : पिकर की जगह WASD जॉयस्टिक (r=180px)।\n" +
-                "• PLAY में 🖱 बटन या ALT_LEFT दबाने पर AIM: माउस छिपता है और कैमरा घूमता है। Esc = वापस CURSOR।\n" +
-                "• 'bind MOUSE_LEFT press @' : माउस क्लिक = फ़ायर (टिकी हुई छुअन)।\n" +
-                "• 'look sens 1.5 1.5' : माउस की संवेदनशीलता।\n\n" +
-                "• F12 दबाकर PLAY और OFF बदल सकते हैं।\n" +
-                "• हर ऐप/गेम की बाइंडिंग अलग-अलग अपने-आप सेव होती है।\n" +
-                "• एक समय में एक ही क्रिया चलती है (Android की सीमा)।"
-        })
-        setContentView(ScrollView(this).apply {
-            addView(l, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        })
+
+        val scrollView = ScrollView(this).apply {
+            setBackgroundColor(bgMain)
+            addView(root)
+        }
+        setContentView(scrollView)
     }
 
     private fun toastMsg(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun refreshStatus() {
-        status.text = (if (KeyTapService.instance != null) "✅ सर्विस चालू है" else "❌ सर्विस बंद है") +
-            "\nShizuku चालू: ${ShizukuBridge.available()}  |  जुड़ा: ${ShizukuBridge.bound}" +
-            "\nOverlay अनुमति: ${Settings.canDrawOverlays(this)}"
+        val serviceActive = KeyTapService.instance != null
+        val shizukuOk = try { ShizukuBridge.available() && ShizukuBridge.granted() } catch (e: Exception) { false }
+        val overlayOk = Settings.canDrawOverlays(this)
+
+        badgeService.text = if (serviceActive) "● Accessibility Service: ACTIVE" else "● Accessibility Service: STOPPED"
+        badgeService.setTextColor(if (serviceActive) accentGreen else accentRed)
+
+        badgeShizuku.text = if (shizukuOk) "● Shizuku Bridge: CONNECTED" else "● Shizuku Bridge: DISCONNECTED"
+        badgeShizuku.setTextColor(if (shizukuOk) accentGreen else accentOrange)
+
+        badgeOverlay.text = if (overlayOk) "● Overlay Permission: GRANTED" else "● Overlay Permission: REQUIRED"
+        badgeOverlay.setTextColor(if (overlayOk) accentGreen else accentRed)
     }
 
     override fun onResume() {
