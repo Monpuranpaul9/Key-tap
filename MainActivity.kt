@@ -17,26 +17,35 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
 
     private lateinit var tvStatusWarning: TextView
     private lateinit var tvShizukuStatus: TextView
-    private lateinit var gamesGrid: LinearLayout
+    private lateinit var gameGrid: LinearLayout
     private lateinit var rootContainer: FrameLayout
+
+    private lateinit var badgeService: TextView
+    private lateinit var badgeShizuku: TextView
+    private lateinit var badgeOverlay: TextView
 
     // Panda Mouse Pro Inspired Dark & Gold/Amber Theme
     private val bgMain = Color.parseColor("#0D1015")
-    private val bgCard = Color.parseColor("#161B24")
-    private val bgBanner = Color.parseColor("#2A2112")
-    private val strokeBanner = Color.parseColor("#FFA000")
-    private val accentAmber = Color.parseColor("#FFB300")
-    private val accentGreen = Color.parseColor("#00E676")
-    private val accentBlue = Color.parseColor("#2979FF")
+    private val bgCard = Color.parseColor("#161B22")
+    private val bgInner = Color.parseColor("#1F242D")
+    private val strokeBanner = Color.parseColor("#F5A623")
+    private val accentAmber = Color.parseColor("#F5A623")
+    private val accentGreen = Color.parseColor("#27AE60")
     private val accentRed = Color.parseColor("#FF5252")
-    private val textPrimary = Color.parseColor("#F4F5F7")
-    private val textSecondary = Color.parseColor("#9BA1A6")
+    private val accentBlue = Color.parseColor("#2F80ED")
+    private val textPrimary = Color.parseColor("#FFFFFF")
+    private val textSecondary = Color.parseColor("#8B949E")
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -53,223 +62,228 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bgMain
-        window.navigationBarColor = bgMain
 
-        rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(bgMain)
-        }
+        val prefs = getSharedPreferences("keytap_prefs", Context.MODE_PRIVATE)
 
-        val mainScroll = ScrollView(this).apply {
-            setBackgroundColor(bgMain)
-        }
-
-        val contentLayout = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bgMain)
             setPadding(dp(16), dp(20), dp(16), dp(24))
         }
 
-        // 1. Top App Header with Logo & Version
-        val headerRow = LinearLayout(this).apply {
+        // Top Header
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(16))
         }
-
-        val logoBadge = TextView(this).apply {
-            text = "KT"
-            setTextColor(Color.BLACK)
-            textSize = 16f
+        val titleText = TextView(this).apply {
+            text = "KeyTap Pro"
+            setTextColor(textPrimary)
+            textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = roundBox(accentAmber, Color.TRANSPARENT, 10)
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                rightMargin = dp(12)
-            }
-        }
-
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        titleCol.addView(TextView(this).apply {
-            text = "KeyTap Pro 2.0"
-            setTextColor(textPrimary)
-            textSize = 19f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        titleCol.addView(TextView(this).apply {
-            text = "Gaming Keymapper & Overlay"
-            setTextColor(textSecondary)
-            textSize = 12f
-        })
+        header.addView(titleText)
+        root.addView(header)
 
-        headerRow.addView(logoBadge)
-        headerRow.addView(titleCol)
-        contentLayout.addView(headerRow)
-
-        // 2. Activation Status Banner (Tap to open Activation Options)
-        val bannerCard = LinearLayout(this).apply {
+        // Status Card
+        val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundBox(bgBanner, strokeBanner, 12)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(18) }
-            setOnClickListener { showActivationDialog() }
+            background = roundBox(bgCard, strokeBanner, 14)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
-        tvStatusWarning = TextView(this).apply {
-            text = "⚠ Activation Required — Tap to Configure"
-            setTextColor(accentAmber)
+        badgeService = TextView(this).apply {
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(4), 0, dp(4))
         }
-        tvShizukuStatus = TextView(this).apply {
-            text = "Shizuku: Checking... | Overlay: Checking..."
-            setTextColor(textSecondary)
-            textSize = 12f
-            setPadding(0, dp(4), 0, 0)
-        }
-        bannerCard.addView(tvStatusWarning)
-        bannerCard.addView(tvShizukuStatus)
-        contentLayout.addView(bannerCard)
-
-        // 3. My Games Section (Add Game + Installed Game Tiles)
-        contentLayout.addView(TextView(this).apply {
-            text = "My Games"
-            setTextColor(textPrimary)
-            textSize = 16f
+        badgeShizuku = TextView(this).apply {
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(2), 0, 0, dp(10))
-        })
-
-        val gamesScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(20) }
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        badgeOverlay = TextView(this).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(4), 0, dp(4))
         }
 
-        gamesGrid = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        gamesScroll.addView(gamesGrid)
-        contentLayout.addView(gamesScroll)
+        statusCard.addView(badgeService)
+        statusCard.addView(badgeShizuku)
+        statusCard.addView(badgeOverlay)
 
-        // 4. Tools & Settings Section
-        contentLayout.addView(TextView(this).apply {
+        val statusCardParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(0, 0, 0, dp(16))
+        }
+        root.addView(statusCard, statusCardParams)
+
+        // Tools & Settings Section
+        val toolsTitle = TextView(this).apply {
             text = "Tools & Settings"
             setTextColor(textPrimary)
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(2), 0, 0, dp(10))
-        })
+            setPadding(0, dp(8), 0, dp(12))
+        }
+        root.addView(toolsTitle)
 
-        val toolsCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = roundBox(bgCard, Color.parseColor("#232A36"), 14)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+        fun addMiniToolCard(title: String, subtitle: String, action: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundBox(bgCard, Color.TRANSPARENT, 12)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setOnClickListener { action() }
+            }
+            val tvTitle = TextView(this).apply {
+                text = title
+                setTextColor(textPrimary)
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val tvSub = TextView(this).apply {
+                text = subtitle
+                setTextColor(textSecondary)
+                textSize = 12f
+                setPadding(0, dp(4), 0, 0)
+            }
+            card.addView(tvTitle)
+            card.addView(tvSub)
+
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, 0, 0, dp(10))
+            }
+            root.addView(card, lp)
         }
 
-        addToolRow(toolsCard, "Activation Methods", "Wireless Debugging, Shizuku, or PC Setup") {
+        addMiniToolCard("Activation Methods", "Wireless Debugging & Shizuku setup") {
             showActivationDialog()
         }
-        addDivider(toolsCard)
-        addToolRow(toolsCard, "Keymap & Overlay Controls", "Pointer speed, pin size, turbo mode & switches") {
-            showControlsDialog()
-        }
-        addDivider(toolsCard)
-        addToolRow(toolsCard, "Overlay Permission", "Allow floating pins over games") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-        addDivider(toolsCard)
-        addToolRow(toolsCard, "Accessibility Service", "Enable KeyTap engine in Android Settings") {
+
+        addMiniToolCard("Keymap & Overlay Controls", "Open accessibility & floating button settings") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        contentLayout.addView(toolsCard)
-        mainScroll.addView(contentLayout)
-        rootContainer.addView(mainScroll)
-
-        // 5. Splash Screen Overlay (Shows Logo for 1.2s on Launch)
-        val splashOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(bgMain)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+        addMiniToolCard("Overlay Permission", "Grant draw over other apps permission") {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
             )
+            startActivity(intent)
         }
-        val splashIcon = TextView(this).apply {
-            text = "KT"
-            setTextColor(Color.BLACK)
-            textSize = 32f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = roundBox(accentAmber, Color.TRANSPARENT, 20)
-            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
-        }
-        val splashText = TextView(this).apply {
-            text = "KEYTAP PRO"
-            setTextColor(textPrimary)
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.12f
-            setPadding(0, dp(16), 0, 0)
-        }
-        splashOverlay.addView(splashIcon)
-        splashOverlay.addView(splashText)
-        rootContainer.addView(splashOverlay)
 
-        setContentView(rootContainer)
-
-        Handler(Looper.getMainLooper()).postDelayed({
-            splashOverlay.visibility = View.GONE
-        }, 1200)
-
-        refreshGamesList()
-    }
-
-    private fun addToolRow(parent: LinearLayout, title: String, subtitle: String, onClick: () -> Unit) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-            setOnClickListener { onClick() }
-        }
-        val textCol = LinearLayout(this).apply {
+        // Toggles Box
+        val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            background = roundBox(bgCard, Color.TRANSPARENT, 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        textCol.addView(TextView(this).apply {
-            text = title
-            setTextColor(textPrimary)
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        textCol.addView(TextView(this).apply {
-            text = subtitle
-            setTextColor(textSecondary)
-            textSize = 12f
-            setPadding(0, dp(2), 0, 0)
-        })
-        val arrow = TextView(this).apply {
-            text = "›"
-            setTextColor(textSecondary)
-            textSize = 22f
-            setPadding(dp(8), 0, 0, 0)
+
+        fun addToggle(label: String, key: String, def: Boolean) {
+            val sw = Switch(this).apply {
+                text = label
+                setTextColor(textPrimary)
+                textSize = 14f
+                isChecked = prefs.getBoolean(key, def)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                setOnCheckedChangeListener { _, isChecked ->
+                    prefs.edit().putBoolean(key, isChecked).apply()
+                    toastMsg("$label: ${if (isChecked) "ON" else "OFF"}")
+                }
+            }
+            box.addView(sw)
         }
-        row.addView(textCol)
-        row.addView(arrow)
-        parent.addView(row)
+
+        addToggle("Show Floating Icon", "show_floating", true)
+        addToggle("Virtual Mouse Pointer", "virtual_mouse", true)
+        addToggle("Auto Hide Key Overlay", "auto_hide", false)
+
+        val boxParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(0, dp(6), 0, dp(16))
+        }
+        root.addView(box, boxParams)
+
+        // Shortcut Info Box
+        val infoBox = TextView(this).apply {
+            text = "• ALT + LEFT: Cursor Locking\n• F12: Play / Pause\n• Ctrl + M: Toggle Virtual Mouse"
+            setTextColor(textSecondary)
+            textSize = 13f
+            background = roundBox(bgInner, Color.TRANSPARENT, 10)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        root.addView(infoBox)
+
+        val scrollView = ScrollView(this).apply {
+            setBackgroundColor(bgMain)
+            addView(root)
+        }
+
+        setContentView(scrollView)
+        refreshStatus()
     }
 
-    private fun addDivider(parent: LinearLayout) {
+    private fun showActivationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Activation Status")
+            .setMessage("1. Enable Accessibility Service for KeyTap.\n2. Start Shizuku via Wireless Debugging.\n3. Grant Display Over Other Apps permission.")
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun toastMsg(s: String) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshStatus() {
+        val serviceActive = isAccessibilityEnabled()
+        val shizukuOk = isShizukuAvailable()
+        val overlayOk = Settings.canDrawOverlays(this)
+
+        badgeService.text = if (serviceActive) "● Accessibility Service: ACTIVE" else "● Accessibility Service: INACTIVE"
+        badgeService.setTextColor(if (serviceActive) accentGreen else accentRed)
+
+        badgeShizuku.text = if (shizukuOk) "● Shizuku Bridge: CONNECTED" else "● Shizuku Bridge: NOT CONNECTED"
+        badgeShizuku.setTextColor(if (shizukuOk) accentGreen else accentAmber)
+
+        badgeOverlay.text = if (overlayOk) "● Overlay Permission: GRANTED" else "● Overlay Permission: DENIED"
+        badgeOverlay.setTextColor(if (overlayOk) accentGreen else accentRed)
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        val expectedComponentName = "$packageName/"
+        val enabledServicesSetting = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabledServicesSetting.contains(expectedComponentName)
+    }
+
+    private fun isShizukuAvailable(): Boolean {
+        return try {
+            packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+}
+{
         parent.addView(View(this).apply {
             setBackgroundColor(Color.parseColor("#232A36"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
